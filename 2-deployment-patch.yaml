@@ -1,0 +1,46 @@
+spec:
+  template:
+    spec:
+      serviceAccountName: neuralseek-app
+      automountServiceAccountToken: true
+      volumes:
+      - name: vouch-openshift
+        configMap:
+          name: neuralseek-vouch-openshift
+      - name: vouch-client
+        secret:
+          secretName: neuralseek-vouch-client
+      containers:
+      - name: app
+        env:
+        - name: NS_AUTH_MODE
+          value: vouch
+        - name: NS_VOUCH_IAM_CLAIM
+          value: uid
+        - name: NS_VOUCH_EMAIL_CLAIM
+          value: email
+        - name: NS_VOUCH_GROUPS_CLAIM
+          value: groups
+        - name: VOUCH_CONFIG
+          value: /etc/vouch/config.yml
+        - name: POD_SERVICE_ACCOUNT
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.serviceAccountName
+        - name: VOUCH_JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: neuralseek-vouch
+              key: jwt-secret
+        - name: VOUCH_SESSION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: neuralseek-vouch
+              key: session-key
+        volumeMounts:
+        - name: vouch-openshift
+          mountPath: /etc/vouch
+          readOnly: true
+        - name: vouch-client
+          mountPath: /var/run/secrets/vouch-client
+          readOnly: true

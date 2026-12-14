@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: neuralseek-app
+  namespace: neuralseek
+  annotations:
+    serviceaccounts.openshift.io/oauth-redirectreference.neuralseek: '{"kind":"OAuthRedirectReference","apiVersion":"v1","reference":{"kind":"Route","name":"neuralseek-app-route"}}'
+---
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/service-account-token
+metadata:
+  name: neuralseek-vouch-client
+  namespace: neuralseek
+  annotations:
+    kubernetes.io/service-account.name: neuralseek-app
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: neuralseek-vouch
+  namespace: neuralseek
+stringData:
+  jwt-secret: JWT_SECRET
+  session-key: SESSION_KEY
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: neuralseek-vouch-openshift
+  namespace: neuralseek
+data:
+  config.yml: |
+    oauth:
+      provider: openshift
+      callback_url: https://ROUTE_HOST/auth
+      openshift:
+        client_secret_file: /var/run/secrets/vouch-client/token
+        sar:
+        - namespace: neuralseek
+          resource: services
+          verb: get
+    vouch:
+      allowAllUsers: true
+      headers:
+        claims:
+        - uid
+        - email
+        - groups
+      cookie:
+        domain: ROUTE_HOST
+        secure: true
+        httpOnly: true
+      jwt:
+        maxAge: 60
