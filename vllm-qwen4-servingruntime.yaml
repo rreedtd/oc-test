@@ -1,0 +1,78 @@
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  name: vllm-qwen4
+  namespace: neuralseek
+  annotations:
+    opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
+    openshift.io/display-name: vLLM NVIDIA GPU (Qwen4 35B-A3B FP8)
+  labels:
+    opendatahub.io/dashboard: 'true'
+spec:
+  containers:
+    - name: kserve-container
+      image: 'docker.io/vllm/vllm-openai:qwen4'
+      args:
+        - '--model=Qwen/Qwen4-35B-A3B-FP8'
+        - '--served-model-name=qwen4-35b-a3b-fp8'
+        - '--port=8080'
+        - '--trust-remote-code'
+        - '--kv-cache-dtype=nvfp4'
+        - '--attention-config.indexer_kv_dtype=fp8'
+        - '--max-model-len=131072'
+        - '--gpu-memory-utilization=0.95'
+        - '--max-num-seqs=4'
+        - '--max-num-batched-tokens=8192'
+        - '--enable-prefix-caching'
+        - '--enable-auto-tool-choice'
+        - '--tool-call-parser=qwen4'
+        - '--reasoning-parser=qwen4'
+        - '--dtype=auto'
+        - '--disable-flashinfer-autotune'
+      env:
+        - name: HF_HOME
+          value: /models-cache/hf
+        - name: HF_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: hf-token
+              key: token
+              optional: true
+        - name: VLLM_USE_RUST_FRONTEND
+          value: '1'
+        - name: NCCL_DEBUG
+          value: INFO
+      ports:
+        - containerPort: 8080
+          protocol: TCP
+      startupProbe:
+        failureThreshold: 240
+        httpGet: {path: /health, port: 8080}
+        periodSeconds: 15
+        timeoutSeconds: 10
+      readinessProbe:
+        failureThreshold: 3
+        httpGet: {path: /health, port: 8080}
+        periodSeconds: 10
+      livenessProbe:
+        failureThreshold: 5
+        httpGet: {path: /health, port: 8080}
+        periodSeconds: 30
+      volumeMounts:
+        - {mountPath: /dev/shm, name: shm}
+        - {mountPath: /.cache, name: cache}
+        - {mountPath: /.triton, name: triton}
+        - {mountPath: /.config, name: config}
+        - {mountPath: /models-cache, name: model-cache}
+  multiModel: false
+  supportedModelFormats:
+    - autoSelect: true
+      name: vLLM
+  volumes:
+    - {name: shm, emptyDir: {medium: Memory, sizeLimit: 16Gi}}
+    - {name: cache, emptyDir: {sizeLimit: 16Gi}}
+    - {name: config, emptyDir: {sizeLimit: 16Gi}}
+    - {name: triton, emptyDir: {sizeLimit: 16Gi}}
+    - name: model-cache
+      persistentVolumeClaim:
+        claimName: qwen4-model-cache
